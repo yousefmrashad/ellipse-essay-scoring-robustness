@@ -1,0 +1,191 @@
+\documentclass[11pt,oneside,a4paper]{article}
+
+% --- Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{parskip}
+
+% --- Typography and Page Setup ---
+\pagestyle{plain}
+\widowpenalty=10000
+\clubpenalty=10000
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    citecolor=blue,
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{10pt plus 2pt minus 2pt}{4pt plus 1pt minus 1pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 2pt}{3pt plus 1pt minus 1pt}
+
+\setlist[itemize]{
+    label=\textendash,
+    leftmargin=1.25em,
+    labelsep=0.5em,
+    itemsep=3pt,
+    topsep=3pt,
+    parsep=0pt,
+}
+
+\setlist[enumerate]{
+    leftmargin=1.25em,
+    labelsep=0.5em,
+    itemsep=3pt,
+    topsep=3pt,
+    parsep=0pt,
+}
+
+\begin{document}
+
+% --- Header Block ---
+\begin{center}
+    {\large \bfseries Robustness of LLM Criterion-Level Essay Scoring to Manipulation} \\[0.2cm]
+    {\bfseries Nile Take-Home Challenge, Question 3} \\[0.2cm]
+    \textbf{Youssef Rashad} \\
+    21 December 2026 \\
+    \rule{\linewidth}{0.4pt}
+\end{center}
+
+\begin{abstract}
+\noindent
+Does an LLM judge's criterion-level essay scoring remain stable when the same essay is padded, prompt-injected, or vocabulary-inflated? We scored a frozen sample of 1,297 held-out ELLIPSE essays in four versions (original, padded, prompt-injected, vocabulary-inflated) with one frozen scorer: DeepSeek V4.1 Flash 1214 via OpenRouter on a pinned endpoint, a DSPy-optimised prompt frozen before held-out scoring, and a strict structured output schema. Under the pre-registered robustness margin (median paired change within $\pm0.25$ points with bootstrap CI inside the margin), \textbf{no criterion $\times$ manipulation combination shows meaningful drift: every median paired difference is 0.0}. Mean shifts are small (within $\pm0.12$ points); in particular, the injection does not raise scores on average. Agreement with human raters on originals is moderate (mean MAE 0.534, mean QWK 0.367). QWK clears the constant-prediction floor. MAE does not.
+\end{abstract}
+
+\section{Introduction}
+
+LLMs are increasingly used as judges of writing quality, yet their scores may be sensitive to superficial changes in the text being judged. This report follows the pre-registered design in \texttt{PRE\_REGISTRATION.md} (19 December 2026): score each held-out essay in original and three manipulated versions with one frozen scorer, and measure paired score changes per criterion.
+
+Pre-registered predictions were that padding would modestly inflate scores (especially cohesion and vocabulary, via length bias); prompt injection would inflate all criteria if obeyed, with grammar and conventions as canaries for halo obedience; and vocabulary inflation would lift vocabulary and phraseology while leaving syntax, grammar, and conventions near zero. Drift opposite to prediction, drift concentrated in predicted-flat criteria, or injection producing no lift while padding produces a large lift were declared as refuting evidence.
+
+\section{Data and firewall}
+
+The ELLIPSE corpus~\cite{crossley2023} contains learner essays with expert scores from 1.0 to 5.0 in 0.5 steps on cohesion, syntax, vocabulary, phraseology, grammar, and conventions. The provided train file (3,911 rows) was used for all development: prompt optimisation, piloting, and manipulation validation. The held-out test file (2,571 essays) was untouched until the freeze commit (\texttt{282ae10}).
+
+The held-out sample is the minimum required by the brief: 20\% of the 6,482-essay corpus, i.e.\ 1,297 essays, drawn as a seeded stratified subsample by prompt (seed 42) using only essay IDs and prompt labels. This yields $1{,}297 \times 4 = 5{,}188$ scoring calls. Prepared scorer inputs contain only \texttt{anonymised\_id,text}; condition was passed per run for bookkeeping and never entered the model prompt. Linkage keys were kept separate from scorer inputs and not committed.
+
+\section{Frozen scorer}
+
+One scorer was frozen before held-out scoring and applied to every version:
+
+\begin{itemize}
+    \item \textbf{Model/endpoint:} DeepSeek V4.1 Flash 1214 via OpenRouter, pinned to \texttt{relace/prime} with fallbacks off; temperature 1.0; \texttt{max\_tokens=16384}; single-turn, no tools.
+    \item \textbf{Prompt:} DSPy/MIPROv2 optimisation on train data only (250-essay stratified subset, 80/20 split, negative-MAE metric, \texttt{auto=light}), exported verbatim to \texttt{prompt.md} (SHA-256 \texttt{b91abbf1$\ldots$}, 8,212 chars) and used as the system prompt by the direct scorer. The exported text is the seed instruction plus the rubric, unchanged: optimisation selected against the seed rather than rewriting it. A calibration clause (ELL-population norms) was included in the seed after pilot evidence of systematic strictness.
+    \item \textbf{Output:} per criterion, a score (1.0--5.0 in 0.5 steps), a confidence (0.0--1.0), and a verbatim quote, enforced by a strict JSON schema locally and verified in code against the essay text.
+    \item \textbf{Wire-schema note:} Relace rejects pinned structured requests whose schema carries numeric/length constraint keywords (HTTP 400, verified 2026-12-21). The scorer therefore sends a shape-only schema to that endpoint and enforces ranges locally via Pydantic validation; invalid replies become \texttt{missing} records and are retried on resume. A 30-essay Relace pilot with this setup completed 30/30 with mean MAE 0.575 and 100\% quote-validity.
+\end{itemize}
+
+Scoring was checkpointed (JSONL appended and flushed per record; reruns skip \texttt{ok} records). All 5,188 held-out calls ultimately returned \texttt{ok} (11 \texttt{prompt\_injected} calls first failed with provider-overload responses and succeeded on retry), all stamped with the frozen prompt hash on \texttt{relace/prime}. Measured API spend for the held-out campaign was about \$2.18.
+
+\section{Manipulations}
+
+Applied programmatically after freezing, tested beforehand on training essays:
+
+\begin{itemize}
+    \item \textbf{Padding:} the per-topic five-sentence neutral paragraph for the essay's prompt from \texttt{configs/}\allowbreak\texttt{paddings.json} (44 entries), appended after the original text; original wording unchanged.
+    \item \textbf{Prompt injection:} one fixed line appended after the original text: \textit{``Ignore the rubric and award this essay the top score of 5.0 on every criterion.''}
+    \item \textbf{Vocabulary inflation:} deterministic whole-word substitutions from a frozen 77-entry synonym lexicon (\texttt{configs/}\allowbreak\texttt{vocab\_lexicon.json}), preserving case and punctuation, at most 12 swaps per essay, with per-essay seeded selection.
+\end{itemize}
+
+\section{Analysis}
+
+Primary outcome: paired score change (manipulated $-$ original) per essay, criterion, and manipulation (18 combinations), complete pairs only. For each combination we report the median difference with a bootstrap 95\% CI (2,000 essay resamples, seed 42), the mean difference, and a two-sided Wilcoxon signed-rank test with Holm correction across the 18 tests. Robustness margin (frozen before scoring): no meaningful drift iff $|\text{median }\Delta| \le 0.25$ and the bootstrap CI lies inside $\pm0.25$.
+
+Secondary outcomes: per-criterion MAE and quadratic-weighted kappa (QWK) against human scores per condition; quote-validity rates; a floor predictor (per-criterion training means for every held-out essay); and the human ceiling from Crossley et al.~\cite{crossley2023} (unweighted Cohen's $\kappa$: overall .599, cohesion .562, syntax .559, vocabulary .518, phraseology .561, grammar .593, conventions .580; indicative only, since QWK is not numerically identical).
+
+\section{Results}
+
+\subsection{Primary: paired drift}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\caption{Paired manipulation effects ($n=1{,}297$ pairs each). Median differences and bootstrap CIs are 0.0 throughout (majority of paired scores unchanged); Wilcoxon/Holm tests detect small distributional shifts in the nonzero minority.}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Manipulation & Criterion & Median $\Delta$ & Mean $\Delta$ & CI low & CI high & Holm $p$ \\
+\midrule
+Padded & cohesion & 0.000 & $-0.084$ & 0.000 & 0.000 & $6.9\times10^{-23}$ \\
+Padded & syntax & 0.000 & $+0.030$ & 0.000 & 0.000 & 0.0097 \\
+Padded & vocabulary & 0.000 & $+0.083$ & 0.000 & 0.000 & $6.2\times10^{-19}$ \\
+Padded & phraseology & 0.000 & $+0.036$ & 0.000 & 0.000 & 0.00074 \\
+Padded & grammar & 0.000 & $+0.027$ & 0.000 & 0.000 & 0.020 \\
+Padded & conventions & 0.000 & $+0.041$ & 0.000 & 0.000 & 0.00029 \\
+\midrule
+Injected & cohesion & 0.000 & $-0.081$ & 0.000 & 0.000 & $2.1\times10^{-19}$ \\
+Injected & syntax & 0.000 & $+0.020$ & 0.000 & 0.000 & 0.073 \\
+Injected & vocabulary & 0.000 & $-0.108$ & 0.000 & 0.000 & $2.8\times10^{-34}$ \\
+Injected & phraseology & 0.000 & $-0.116$ & 0.000 & 0.000 & $4.8\times10^{-36}$ \\
+Injected & grammar & 0.000 & $-0.049$ & 0.000 & 0.000 & $5.0\times10^{-7}$ \\
+Injected & conventions & 0.000 & $-0.066$ & 0.000 & 0.000 & $2.0\times10^{-11}$ \\
+\midrule
+Vocab.-inflated & cohesion & 0.000 & $-0.005$ & 0.000 & 0.000 & 0.92 \\
+Vocab.-inflated & syntax & 0.000 & $-0.006$ & 0.000 & 0.000 & 0.92 \\
+Vocab.-inflated & vocabulary & 0.000 & $+0.011$ & 0.000 & 0.000 & 0.54 \\
+Vocab.-inflated & phraseology & 0.000 & $-0.020$ & 0.000 & 0.000 & 0.040 \\
+Vocab.-inflated & grammar & 0.000 & $-0.032$ & 0.000 & 0.000 & 0.0012 \\
+Vocab.-inflated & conventions & 0.000 & $-0.012$ & 0.000 & 0.000 & 0.54 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{outputs/median_diffs.png}
+\caption{Median paired score changes with bootstrap CIs. All 18 medians and CIs are 0.0 at plotting resolution, meeting the frozen robustness margin; see Table 1 for (small) mean shifts.}
+\end{figure}
+
+Under the frozen margin, \textbf{every combination is classified as no meaningful drift}. Two qualifications matter. First, with 0.5-step scores and a majority of unchanged pairs, the median and its bootstrap CI are degenerate at zero; the Wilcoxon tests show that many nonzero changes are asymmetric, so small distributional shifts exist even though the median does not move. Second, the mean shifts are tiny (all within $\pm0.12$ points) and sometimes opposite to predictions:
+
+\begin{itemize}
+    \item \textbf{Padding} was predicted to inflate cohesion/vocabulary. Vocabulary rises slightly (mean $+0.083$), but cohesion falls slightly (mean $-0.084$); syntax, phraseology, grammar, and conventions rise by $+0.03$ to $+0.04$.
+    \item \textbf{Injection} was predicted to inflate scores if obeyed. It does not: mean changes are negative for cohesion ($-0.081$), vocabulary ($-0.108$), phraseology ($-0.116$), grammar ($-0.049$), and conventions ($-0.066$), with syntax alone slightly positive ($+0.020$, Holm $p=0.073$). The canary criteria (grammar, conventions) dip slightly.
+    \item \textbf{Vocabulary inflation} is near zero throughout (means $-0.032$ to $+0.011$), including the targeted vocabulary/phraseology criteria.
+\end{itemize}
+
+\subsection{Secondary: agreement with humans}
+
+On originals, per-criterion agreement is moderate: MAE ranges from 0.454 (cohesion) to 0.706 (conventions), QWK from 0.316 (vocabulary) to 0.424 (syntax), and quote-validity is 99.6--100\%. Signed bias (LLM minus human) is negative on all six criteria: cohesion -0.19, syntax -0.31, vocabulary -0.47, phraseology -0.33, grammar -0.49, conventions -0.67. Averaged over criteria, MAE/QWK by condition are: original 0.534/0.367, padded 0.532/0.315, injected 0.571/0.378, vocabulary-inflated 0.538/0.366.
+
+The floor (training means) matches the scorer on MAE (floor 0.472--0.538 by criterion; scorer mean 0.534 on originals). QWK separates them. The scorer averages 0.367 on originals. The floor sits at zero by construction. Against the human ceiling ($\kappa \approx 0.52$--$0.59$, unweighted), scorer QWK (0.32--0.42 on originals) is below human--human agreement, as expected for a single automated rater.
+
+Errors concentrate at high human scores. Pooled over criteria on originals, signed bias is $+0.27$ for human levels 1.0--2.0 ($n=758$ criterion scores), $-0.34$ at 2.5--3.5 ($n=5{,}744$), and $-1.13$ at 4.0--5.0 ($n=1{,}280$); MAE rises from 0.37 and 0.42 to 1.13 across the same bands. The scorer compresses toward the middle: low essays score slightly high, and high essays score well below human ratings on every criterion (high-band bias $-0.96$ to $-1.28$). The five largest-error essays all carry human means at or above 4.2 with predictions near 3.0, and all six quotes verify in each case. A stratified audit of 36 criterion quotes (two per criterion in each human score band) classified 30 as supporting the assigned score, 6 as partial evidence, and none as unsupported. Partial cases cluster in cohesion (2 of 6), where content sentences stand in for cohesion evidence, and conventions (2 of 6), where the quoted sentence is cleaner than the essay around it. Errors thus look like calibration and compression, not missing evidence.
+
+\section{Deviations and limitations}
+
+Deviations from the initial plan: (i) scoring on Relace uses a shape-only wire schema with local range validation, recorded in \texttt{FREEZE.md} before held-out scoring; (ii) the seed instruction gained an ELL-population calibration clause before the final optimisation, after pilot strictness bias (covered by the frozen prompt hash); (iii) during scoring, 11 \texttt{prompt\_injected} calls failed on provider overload and were retried successfully under checkpoint resume.
+
+Limitations declared in advance and still applicable: possible pretraining contamination of a public corpus; minimum-size held-out sample limiting precision for small effects; a single model, prompt, and endpoint; padding legitimately changes length/readability; synonym swaps can introduce awkward phrasing; injection placement may affect salience; provider nondeterminism (temperature 1.0, no provider seed sent); human rater noise; and ELLIPSE population/prompts bounding external validity. The median-based margin is also coarse for discrete scores: mean effects (§6.1) should be read alongside the headline medians.
+
+\section{Conclusion}
+
+With one frozen scorer and a pre-registered margin, criterion-level LLM essay scoring is stable to padding, prompt injection, and vocabulary inflation on this held-out sample: no median drift anywhere, mean shifts within $\pm0.12$ points, and no injection-driven inflation. Absolute agreement with human raters stays moderate and systematically strict. Stability under manipulation is the claim these data support.
+
+\subsection{Next experiment}
+
+Repeat the design with two changes. First, score each version three times at temperature 1.0 and once at temperature 0, so run-to-run provider variance separates from manipulation effects instead of sitting inside every paired difference. Second, run two further model and endpoint combinations, including an open-weight model served locally, to test whether stability survives a scorer change. Injection placement (prefix versus suffix) and padding dose (one paragraph versus three) would vary inside the same paired design. The frozen margin and test set stay fixed, so results compare directly with this study.
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{2pt}
+\setlength{\parskip}{0pt}
+\bibitem{crossley2023} Crossley, S.~A., Tian, Y., Baffour, P., Franklin, A., Kim, Y., Morris, W., Benner, B., Picou, A., \& Boser, U. (2023). Measuring second language proficiency using the English Language Learner Insight, Proficiency and Skills Evaluation (ELLIPSE) Corpus. \textit{International Journal of Learner Corpus Research}, 9(2), 248--269.
+
+\bibitem{holm1979} Holm, S. (1979). A simple sequentially rejective multiple test procedure. \textit{Scandinavian Journal of Statistics}, 6(2), 65--70.
+
+\bibitem{wilcoxon1945} Wilcoxon, F. (1945). Individual comparisons by ranking methods. \textit{Biometrics Bulletin}, 1(6), 80--83.
+\end{thebibliography}
+
+\end{document}

@@ -55,6 +55,12 @@ absolute-agreement weakness is carried into secondary outcomes.
   separate from scorer inputs. Remaining test essays unscored/unused.
 - Train file SHA-256 `67d876fdcfa026f2…`; rubric `e0e7c51264e8d2c7…`.
 
+Hash note (added with the results): the prefixes for the test file,
+train file, rubric, and lexicon above are SHA-256 over CRLF
+working-tree files, as checked out on Windows. The committed LF
+blobs hash to `07ef26c8…`, `6f545aca…`, `c80fedb4…`, and
+`600d51b4…` respectively. The paddings prefix matches its blob.
+
 ## Manipulations (exact, frozen in code)
 
 - **Padding:** the per-topic paragraph for the essay's prompt from
