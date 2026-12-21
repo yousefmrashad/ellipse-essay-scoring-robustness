@@ -21,7 +21,8 @@ imports DSPy.
 
 It also holds every script's typed CLI arguments (``ScorerArgs``,
 ``DspyPromptArgs``, ``DemoArgs``, ``ManipulateArgs``,
-``PrepareHeldoutArgs``, ``CreateArgs``, ``MapOrDemapArgs``). Each is a
+``PrepareHeldoutArgs``, ``CreateArgs``, ``MapOrDemapArgs``,
+``AnalysisArgs``). Each is a
 frozen dataclass with no defaults of its own: argparse remains the
 single source for defaults/help, and ``main()`` constructs the
 dataclass from the parsed Namespace via ``**vars(...)``.
@@ -132,6 +133,8 @@ class ManipulateArgs:
     lexicon: str
     id_column: str
     text_column: str
+    prompt_column: str
+    paddings: str
     seed: int
     max_swaps: int
     limit: int | None
@@ -152,6 +155,7 @@ class PrepareHeldoutArgs:
     sample_size: int | None
     stratum_column: str
     allow_heldout: bool
+    paddings: str
 
 
 @dataclass(frozen=True)

@@ -104,6 +104,30 @@ class TokenBucket:
             await asyncio.sleep(wait)
 
 
+def _wire_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Shape-only schema for endpoints that reject constraint keywords.
+
+    Removes numeric/length constraint keywords from a copy of the
+    schema and sets ``additionalProperties=False`` on objects. Range
+    validation remains authoritative locally via model_validate_json.
+    """
+    cleaned: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key in {"minimum", "maximum", "multipleOf", "minLength", "maxLength"}:
+            continue
+        if isinstance(value, dict):
+            cleaned[key] = _wire_schema(value)
+        elif isinstance(value, list):
+            cleaned[key] = [
+                _wire_schema(item) if isinstance(item, dict) else item for item in value
+            ]
+        else:
+            cleaned[key] = value
+    if cleaned.get("type") == "object" and "properties" in cleaned:
+        cleaned["additionalProperties"] = False
+    return cleaned
+
+
 class OpenRouterClient:
     """Streaming chat client bound to one model and one API key.
 
@@ -140,6 +164,9 @@ class OpenRouterClient:
 
         self._model = model
         self._limiter = limiter
+        self._provider_endpoint = (
+            provider_endpoint.strip() if provider_endpoint is not None else None
+        )
         self._provider_preferences = (
             components.ProviderPreferences(
                 only=[provider_endpoint.strip()],
@@ -249,11 +276,19 @@ class OpenRouterClient:
             schema.__name__,
             len(messages),
         )
+        # Relace rejects pinned structured requests whose schema
+        # carries numeric/length constraint keywords; send it a
+        # shape-only schema and rely on local validation for ranges.
+        wire_schema = (
+            _wire_schema(schema.model_json_schema())
+            if self._provider_endpoint == "relace/prime"
+            else schema.model_json_schema()
+        )
         response_format = components.ChatFormatJSONSchemaConfig(
             type="json_schema",
             json_schema=components.ChatJSONSchemaConfig(
                 name=schema.__name__[:64],
-                schema_=schema.model_json_schema(),
+                schema_=wire_schema,
                 strict=True,
             ),
         )
