@@ -94,3 +94,7 @@ Step 1 reads the test file, so pass `--allow-heldout` to confirm deliberate use 
 One model, one prompt, and one endpoint produced these numbers. ELLIPSE essays come from English language learners, and the 44 prompts bound the setting. Padding changes length by design. Synonym swaps sometimes read awkwardly. The corpus is public, so pretraining exposure stays possible.
 
 The sample hits the minimum the brief requires. Small effects under 0.1 points carry wide uncertainty at this size, even with 1,297 pairs per combination.
+
+## License
+
+Code and documents are released under the GNU General Public License v3 (`LICENSE`). The ELLIPSE corpus files in `data/` remain under CC BY-NC-SA 4.0 as released by the corpus authors.
