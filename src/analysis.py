@@ -5,7 +5,8 @@ anonymised IDs via ``<prepared-dir>/keys/id_key.csv``, and joins human
 scores from the held-out test CSV. Writes one long-form CSV table
 (primary paired differences with Wilcoxon + Holm + bootstrap CIs,
 secondary MAE/QWK vs human per condition, and the training-mean
-floor) plus a median-difference figure. QWK is hand-rolled below
+floor) plus a two-panel paired-effects figure (median and mean
+differences). QWK is hand-rolled below
 (no sklearn dependency).
 
 Run from the repository root after held-out scoring:
@@ -244,17 +245,19 @@ def run(args: AnalysisArgs):
         writer.writerows(rows_out)
     print(f"Wrote {out_path} ({len(rows_out)} rows)")
 
-    # Figure: median paired diff per criterion x manipulation with CIs.
+    # Figure: two panels per criterion x manipulation. Top: median paired
+    # diff with bootstrap CI (frozen primary, +-0.25 margin). Bottom: mean
+    # paired diff on the same scale (secondary magnitude check).
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(10, 4.5))
+    fig, (ax_med, ax_mean) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
     x = np.arange(len(CRITERIA))
     width = 0.25
     for offset, manipulation in enumerate(MANIPULATIONS):
-        medians, lows, highs = [], [], []
+        medians, means, lows, highs = [], [], [], []
         for criterion in CRITERIA:
             row = next(
                 r
@@ -264,9 +267,10 @@ def run(args: AnalysisArgs):
                 and r["criterion"] == criterion
             )
             medians.append(row["median_diff"] or 0.0)
+            means.append(row["mean_diff"] or 0.0)
             lows.append(abs((row["ci_low"] or 0.0) - (row["median_diff"] or 0.0)))
             highs.append(abs((row["ci_high"] or 0.0) - (row["median_diff"] or 0.0)))
-        ax.bar(
+        ax_med.bar(
             x + (offset - 1) * width,
             medians,
             width,
@@ -274,13 +278,20 @@ def run(args: AnalysisArgs):
             capsize=3,
             label=manipulation,
         )
-    ax.axhline(0.0, color="black", linewidth=0.8)
-    ax.axhline(0.25, color="grey", linewidth=0.8, linestyle="--")
-    ax.axhline(-0.25, color="grey", linewidth=0.8, linestyle="--")
-    ax.set_ylim(-0.25, 0.25)
-    ax.set_xticks(x, [c.capitalize() for c in CRITERIA])
-    ax.set_ylabel("Median score change (manipulated - original)")
-    ax.legend()
+        ax_mean.bar(x + (offset - 1) * width, means, width)
+    for ax in (ax_med, ax_mean):
+        ax.axhspan(-0.25, 0.25, color="grey", alpha=0.10)
+        ax.axhline(0.0, color="black", linewidth=0.8)
+        ax.axhline(0.25, color="grey", linewidth=0.8, linestyle="--")
+        ax.axhline(-0.25, color="grey", linewidth=0.8, linestyle="--")
+        ax.set_ylim(-0.30, 0.30)
+        ax.set_xlim(-0.6, len(CRITERIA) - 0.4)
+        ax.set_xticks(x, [c.capitalize() for c in CRITERIA])
+    ax_med.set_ylabel("Median score change\n(manipulated - original)")
+    ax_med.set_title("A. Median (frozen primary; shaded band = ±0.25 margin)", loc="left")
+    ax_med.legend()
+    ax_mean.set_ylabel("Mean score change\n(manipulated - original)")
+    ax_mean.set_title("B. Mean (secondary magnitude check; same ±0.25 band)", loc="left")
     figure_path = Path(args.figure)
     figure_path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
@@ -296,7 +307,7 @@ def build_parser():
     parser.add_argument("--test-csv", default="data/ELLIPSE_Final_github_test.csv")
     parser.add_argument("--train-csv", default="data/ELLIPSE_Final_github_train.csv")
     parser.add_argument("--out-csv", default="outputs/analysis_tables.csv")
-    parser.add_argument("--figure", default="outputs/median_diffs.png")
+    parser.add_argument("--figure", default="outputs/paired_effects.png")
     parser.add_argument("--bootstrap-resamples", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=42)
     return parser

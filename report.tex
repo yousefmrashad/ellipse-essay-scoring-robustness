@@ -143,8 +143,8 @@ Vocab.-inflated & conventions & 0.000 & $-0.012$ & 0.000 & 0.000 & 0.54 \\
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.95\textwidth]{outputs/median_diffs.png}
-\caption{Median paired score changes with bootstrap CIs. All 18 medians and CIs are 0.0 at plotting resolution, meeting the frozen robustness margin; see Table 1 for (small) mean shifts.}
+\includegraphics[width=0.90\textwidth]{outputs/paired_effects.png}
+\caption{Paired score changes by criterion and manipulation. Top: median changes with bootstrap CIs, all 0.0 inside the frozen $\pm0.25$ margin (shaded). Bottom: mean changes on the same scale, all within $\pm0.12$ points (band shown for scale; the formal margin applies to the median).}
 \end{figure}
 
 Under the frozen margin, \textbf{every combination is classified as no meaningful drift}. Two qualifications matter. First, with 0.5-step scores and a majority of unchanged pairs, the median and its bootstrap CI are degenerate at zero; the Wilcoxon tests show that many nonzero changes are asymmetric, so small distributional shifts exist even though the median does not move. Second, the mean shifts are tiny (all within $\pm0.12$ points) and sometimes opposite to predictions:

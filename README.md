@@ -33,7 +33,7 @@ Table 1 gives paired changes (manipulated minus original) for all 18 criterion-b
 | Vocabulary-inflated | grammar | 0.000 | -0.032 | 0.000 | 0.000 | 0.0012 |
 | Vocabulary-inflated | conventions | 0.000 | -0.012 | 0.000 | 0.000 | 0.54 |
 
-![Median paired score changes with bootstrap CIs](outputs/median_diffs.png)
+![Paired median and mean score changes by criterion and manipulation](outputs/paired_effects.png)
 
 Every median sits at 0.0, and every CI sits at [0, 0]. All 18 combinations pass the frozen margin.
 
@@ -62,7 +62,7 @@ Vocabulary inflation swaps whole words with synonyms from the frozen lexicon in 
 ## Files
 
 - `report.tex`, `slides.tex`: report and slides. PDFs sit in `docs/`.
-- `outputs/`: anonymised held-out scores (`original.jsonl`, `padded.jsonl`, `prompt_injected.jsonl`, `vocabulary_inflated.jsonl`), `analysis_tables.csv`, and `median_diffs.png`.
+- `outputs/`: anonymised held-out scores (`original.jsonl`, `padded.jsonl`, `prompt_injected.jsonl`, `vocabulary_inflated.jsonl`), `analysis_tables.csv`, and `paired_effects.png`.
 - `src/scorer.py`: checkpointed direct scorer. Reruns skip records already marked ok.
 - `src/manipulate.py`, `src/prepare_heldout.py`, `src/analysis.py`: manipulations, held-out preparation, and analysis.
 - `src/dspy_prompt.py`: prompt tuning on train data only.
