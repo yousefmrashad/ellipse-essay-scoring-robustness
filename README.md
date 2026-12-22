@@ -47,7 +47,7 @@ The median needs a caveat. Scores move in 0.5 steps, and most pairs keep the sam
 
 On original essays, mean MAE is 0.534 and mean QWK is 0.367. Per criterion, MAE runs from 0.454 (cohesion) to 0.706 (conventions). QWK runs from 0.316 (vocabulary) to 0.424 (syntax). Quote-validity runs from 99.6% to 100%.
 
-A floor baseline that predicts the train mean for every held-out essay gets MAE 0.472 to 0.538 and QWK 0 by construction. The scorer beats the floor on QWK and loses to it on MAE. Human raters in Crossley et al. (2023) reached unweighted κ from 0.518 to 0.593 across criteria. QWK and unweighted κ measure agreement differently, so treat that ceiling as indicative.
+A floor baseline that predicts the train mean for every held-out essay gets MAE 0.472 to 0.538 and QWK 0 by construction. The scorer beats the floor on QWK and loses to it on MAE. Human raters in Crossley et al. (2023) reached unweighted κ from 0.518 to 0.593 across criteria. QWK and unweighted κ measure agreement differently, so that ceiling stays indicative. Uto (2026) puts human-human QWK at 0.501 and the human-like ceiling at 0.577 on the official test split; our QWKs lie below the human-like value on every criterion.
 
 Bias explains part of the MAE gap. Mean LLM score minus human score on originals: cohesion -0.19, syntax -0.31, vocabulary -0.47, phraseology -0.33, grammar -0.49, conventions -0.67. The scorer runs strict everywhere, most of all on conventions. Paired differences cancel most of that bias, which is why the manipulation effects stay near zero.
 
