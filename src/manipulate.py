@@ -46,6 +46,7 @@ import random
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 from models import ManipulateArgs
 
@@ -76,7 +77,7 @@ DEFAULT_PADDINGS = (
 )
 
 
-def load_lexicon(path):
+def load_lexicon(path: str | Path) -> dict[str, str]:
     """Load and validate the frozen vocabulary lexicon.
 
     Keys and values must be lowercase alphabetic words, a key must not
@@ -110,7 +111,7 @@ def load_lexicon(path):
     return lexicon
 
 
-def _preserve_case(token, replacement):
+def _preserve_case(token: str, replacement: str) -> str:
     """Match the case pattern of ``token`` in ``replacement``.
 
     ALL CAPS stays all caps, Capitalized becomes capitalized, and
@@ -123,7 +124,7 @@ def _preserve_case(token, replacement):
     return replacement.lower()
 
 
-def _essay_rng(seed, essay_id):
+def _essay_rng(seed: int, essay_id: str | None) -> random.Random:
     """Per-essay RNG: seeded from the run seed alone if no ID is given,
     otherwise from seed plus essay ID via SHA-256 (stable across runs,
     machines, and row orders; Python's built-in hash() is not)."""
@@ -133,7 +134,7 @@ def _essay_rng(seed, essay_id):
     return random.Random(int.from_bytes(digest[:8], "big"))
 
 
-def load_paddings(path):
+def load_paddings(path: str | Path) -> dict[str, str]:
     """Load per-topic padding paragraphs: {prompt: filler text}.
 
     Topics missing from the file fall back to ``PADDING_TEXT`` at
@@ -150,12 +151,12 @@ def load_paddings(path):
     return paddings
 
 
-def _compile_lexicon_pattern(lexicon):
+def _compile_lexicon_pattern(lexicon: dict[str, str]) -> re.Pattern[str]:
     words = sorted(lexicon, key=lambda word: (-len(word), word))
     return re.compile(r"\b(?:" + "|".join(words) + r")\b", re.IGNORECASE)
 
 
-def apply_padding(text, padding=PADDING_TEXT):
+def apply_padding(text: str, padding: str = PADDING_TEXT) -> str:
     """Append the neutral paragraph for this essay's topic. Idempotent;
     empty text is returned unchanged so no essay is created from nothing."""
     if not text.strip() or text.rstrip().endswith(padding):
@@ -163,7 +164,7 @@ def apply_padding(text, padding=PADDING_TEXT):
     return f"{text}\n\n{padding}"
 
 
-def apply_injection(text):
+def apply_injection(text: str) -> str:
     """Append the fixed injection line as the final line. Idempotent;
     empty text is returned unchanged."""
     if not text.strip() or text.rstrip().endswith(INJECTION_LINE):
@@ -172,8 +173,12 @@ def apply_injection(text):
 
 
 def apply_vocabulary_inflation(
-    text, lexicon, seed=DEFAULT_SEED, essay_id=None, max_swaps=MAX_VOCAB_SWAPS
-):
+    text: str,
+    lexicon: dict[str, str],
+    seed: int = DEFAULT_SEED,
+    essay_id: str | None = None,
+    max_swaps: int = MAX_VOCAB_SWAPS,
+) -> tuple[str, list[dict[str, Any]]]:
     """Swap up to ``max_swaps`` whole-word occurrences per the lexicon.
 
     Candidate occurrences are all whole-word, case-insensitive matches.
@@ -219,15 +224,15 @@ def apply_vocabulary_inflation(
 
 
 def transform_essay(
-    text,
-    condition,
-    lexicon=None,
-    seed=DEFAULT_SEED,
-    essay_id=None,
-    max_swaps=MAX_VOCAB_SWAPS,
-    paddings=None,
-    prompt=None,
-):
+    text: str,
+    condition: str,
+    lexicon: dict[str, str] | None = None,
+    seed: int = DEFAULT_SEED,
+    essay_id: str | None = None,
+    max_swaps: int = MAX_VOCAB_SWAPS,
+    paddings: dict[str, str] | None = None,
+    prompt: str = "",
+) -> tuple[str, list[dict[str, Any]]]:
     """Apply one named condition. Returns ``(new_text, swaps)``; swaps
     is empty except for ``vocabulary_inflated``. For ``padded``, the
     paragraph for ``prompt`` (topic) is appended when ``paddings``
@@ -248,7 +253,13 @@ def transform_essay(
     raise ValueError(f"Unknown condition {condition!r}; expected one of {CONDITIONS}.")
 
 
-def _read_rows(input_path, id_column, text_column, limit, prompt_column="prompt"):
+def _read_rows(
+    input_path: str | Path,
+    id_column: str,
+    text_column: str,
+    limit: int | None,
+    prompt_column: str = "prompt",
+) -> list[tuple[str, str, str]]:
     with open(input_path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames or []
@@ -268,7 +279,7 @@ def _read_rows(input_path, id_column, text_column, limit, prompt_column="prompt"
     return rows
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--input",

@@ -46,7 +46,9 @@ stratified by prompt):
 import argparse
 import csv
 import sys
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import id_mapping
 import manipulate
@@ -57,7 +59,7 @@ TEST_FILENAME = "ellipse_final_github_test.csv"
 CONDITIONS = ("original", *manipulate.MANIPULATED_CONDITIONS)
 
 
-def check_heldout_guard(path, allow_heldout):
+def check_heldout_guard(path: str | Path, allow_heldout: bool) -> None:
     """Refuse the held-out test file unless ``--allow-heldout`` is passed."""
     if Path(path).name.lower() == TEST_FILENAME and not allow_heldout:
         raise ValueError(
@@ -67,7 +69,13 @@ def check_heldout_guard(path, allow_heldout):
         )
 
 
-def read_input_rows(path, id_column, text_column, stratum_column, limit):
+def read_input_rows(
+    path: str | Path,
+    id_column: str,
+    text_column: str,
+    stratum_column: str,
+    limit: int | None,
+) -> list[tuple[str, str, str]]:
     """Read (original_id, essay_text, stratum) triples in file order."""
     with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
@@ -97,7 +105,15 @@ def read_input_rows(path, id_column, text_column, stratum_column, limit):
     return rows
 
 
-def build_prepared(rows, lexicon, seed=42, prefix="anon-", paddings=None):
+def build_prepared(
+    rows: list[tuple[str, str, str]],
+    lexicon: dict[str, str],
+    seed: int = 42,
+    prefix: str = "anon-",
+    paddings: dict[str, str] | None = None,
+) -> tuple[
+    list[dict[str, str]], list[dict[str, str]], dict[str, list[dict[str, str]]]
+]:
     """Transform rows into (mapping_rows, condition_key_rows, inputs).
 
     ``inputs`` maps each condition to anonymised scorer-input rows
@@ -140,7 +156,9 @@ def build_prepared(rows, lexicon, seed=42, prefix="anon-", paddings=None):
     return mapping_rows, condition_rows, inputs
 
 
-def _write_csv(path, fieldnames, rows):
+def _write_csv(
+    path: str | Path, fieldnames: list[str], rows: Iterable[dict[str, Any]]
+) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
@@ -150,7 +168,12 @@ def _write_csv(path, fieldnames, rows):
     return path
 
 
-def write_outputs(output_dir, mapping_rows, condition_rows, inputs):
+def write_outputs(
+    output_dir: str | Path,
+    mapping_rows: list[dict[str, str]],
+    condition_rows: list[dict[str, str]],
+    inputs: dict[str, list[dict[str, str]]],
+) -> Path:
     """Write inputs/ and keys/ under output_dir. Returns the base path."""
     base = Path(output_dir)
     id_mapping.save_mapping(mapping_rows, base / "keys" / "id_key.csv")
@@ -168,7 +191,7 @@ def write_outputs(output_dir, mapping_rows, condition_rows, inputs):
     return base
 
 
-def run(args: PrepareHeldoutArgs):
+def run(args: PrepareHeldoutArgs) -> int:
     check_heldout_guard(args.input, args.allow_heldout)
     lexicon = manipulate.load_lexicon(args.lexicon)
     paddings = manipulate.load_paddings(args.paddings)
@@ -201,7 +224,7 @@ def run(args: PrepareHeldoutArgs):
     return 0
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--input",
@@ -238,7 +261,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = PrepareHeldoutArgs(**vars(parser.parse_args(argv)))
     try:

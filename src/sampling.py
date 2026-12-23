@@ -8,9 +8,19 @@ module as a sibling, like the other ``src`` modules.
 """
 
 import random
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+T = TypeVar("T")
 
 
-def stratified_sample(rows, size, seed, stratum_of, order_of):
+def stratified_sample(
+    rows: list[T],
+    size: int,
+    seed: int,
+    stratum_of: Callable[[T], Any],
+    order_of: Callable[[T], Any],
+) -> list[T]:
     """Proportional subsample of ``rows`` by stratum.
 
     Allocation per stratum is proportional to its share of ``rows``

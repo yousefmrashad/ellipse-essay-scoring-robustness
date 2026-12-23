@@ -23,6 +23,7 @@ import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from models import DemoArgs
 from openrouter_client import OpenRouterClient
@@ -58,7 +59,7 @@ def _display_quote(quote: str) -> str:
     return quote[: QUOTE_DISPLAY_LIMIT - 1] + "…"
 
 
-def format_record(record) -> str:
+def format_record(record: dict[str, Any]) -> str:
     """Human-readable per-criterion table for one scorer record."""
     if record["status"] != "ok":
         return (
@@ -88,7 +89,7 @@ def format_record(record) -> str:
     return "\n".join(lines)
 
 
-async def run(args: DemoArgs):
+async def run(args: DemoArgs) -> int:
     essay_text = resolve_text(args)
     prompt_text = load_prompt(args.prompt)
     if not settings.openrouter_api_key:
@@ -123,7 +124,7 @@ async def run(args: DemoArgs):
     return 0 if record["status"] == "ok" else 1
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "text_file",
@@ -143,7 +144,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = DemoArgs(**vars(parser.parse_args(argv)))
     try:

@@ -45,7 +45,9 @@ import hashlib
 import json
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, TextIO
 
 from models import EssayScore, ScorerArgs
 from openrouter_client import LlmError, OpenRouterClient, TokenBucket
@@ -64,7 +66,7 @@ CRITERIA = (
 DEFAULT_PROMPT = "prompt.md"
 
 
-def load_prompt(path):
+def load_prompt(path: str | Path) -> str:
     """Read the prompt file verbatim (outer whitespace stripped)."""
     text = Path(path).read_text(encoding="utf-8").strip()
     if not text:
@@ -76,7 +78,9 @@ def prompt_sha256(prompt_text: str) -> str:
     return hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
 
 
-def build_messages(prompt_text, essay_id, essay_text):
+def build_messages(
+    prompt_text: str, essay_id: str | None, essay_text: str
+) -> list[dict[str, str]]:
     """System prompt is prompt.md verbatim; user message is ID plus essay."""
     user = f"Essay ID: {essay_id}\n\n{essay_text}" if essay_id else essay_text
     return [
@@ -86,8 +90,14 @@ def build_messages(prompt_text, essay_id, essay_text):
 
 
 async def score_one(
-    client, prompt_text, digest, essay_id, condition, essay_text, max_tokens=None
-):
+    client: OpenRouterClient,
+    prompt_text: str,
+    digest: str,
+    essay_id: str,
+    condition: str,
+    essay_text: str,
+    max_tokens: int | None = None,
+) -> dict[str, Any]:
     """Score one essay-version. Transport/validation failures are
     recorded as status ``missing`` instead of aborting the batch."""
     record = {
@@ -130,11 +140,11 @@ async def score_one(
     return record
 
 
-def record_key(record):
+def record_key(record: dict[str, Any]) -> tuple[Any, Any]:
     return (record.get("essay_id"), record.get("condition"))
 
 
-def load_completed(path):
+def load_completed(path: str | Path) -> dict[tuple[Any, Any], dict[str, Any]]:
     """Read a checkpoint JSONL file into {key: last record} by key."""
     completed = {}
     path = Path(path)
@@ -159,7 +169,12 @@ def load_completed(path):
     return completed
 
 
-def _pick_column(fieldnames, explicit, candidates, label):
+def _pick_column(
+    fieldnames: Sequence[str],
+    explicit: str | None,
+    candidates: tuple[str, ...],
+    label: str,
+) -> str:
     if explicit:
         if explicit not in fieldnames:
             raise ValueError(
@@ -176,7 +191,14 @@ def _pick_column(fieldnames, explicit, candidates, label):
     )
 
 
-def read_rows(path, id_column, text_column, condition_column, default_condition, limit):
+def read_rows(
+    path: str | Path,
+    id_column: str | None,
+    text_column: str | None,
+    condition_column: str | None,
+    default_condition: str,
+    limit: int | None,
+) -> list[tuple[str, str, str]]:
     """Read (essay_id, condition, text) triples in file order."""
     with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
@@ -204,18 +226,18 @@ def read_rows(path, id_column, text_column, condition_column, default_condition,
     return rows
 
 
-def _open_for_append(path):
+def _open_for_append(path: str | Path) -> TextIO:
     """Open the checkpoint file for appending. Called via ``asyncio.to_thread``."""
     return open(path, "a", encoding="utf-8")
 
 
-def _append_record(handle, record):
+def _append_record(handle: TextIO, record: dict[str, Any]) -> None:
     """Append one checkpoint record and flush. Called via ``asyncio.to_thread``."""
     handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     handle.flush()
 
 
-async def run(args: ScorerArgs):
+async def run(args: ScorerArgs) -> int:
     prompt_text = load_prompt(args.prompt)
     digest = prompt_sha256(prompt_text)
     if not settings.openrouter_api_key:
@@ -262,7 +284,9 @@ async def run(args: ScorerArgs):
     )
     semaphore = asyncio.Semaphore(args.concurrency)
 
-    async def bounded(essay_id, condition, essay_text):
+    async def bounded(
+        essay_id: str, condition: str, essay_text: str
+    ) -> dict[str, Any]:
         async with semaphore:
             return await score_one(
                 client,
@@ -303,7 +327,7 @@ async def run(args: ScorerArgs):
     return 0
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--input", required=True, help="Input CSV (see module docstring)."
@@ -344,7 +368,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = ScorerArgs(**vars(parser.parse_args(argv)))
     if args.concurrency < 1:

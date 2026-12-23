@@ -42,7 +42,9 @@ import argparse
 import csv
 import random
 import sys
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from models import CreateArgs, MapOrDemapArgs
 
@@ -52,7 +54,7 @@ ANON_COLUMN = "anonymised_id"
 ORIGINAL_COLUMN = "original_id"
 
 
-def _check_ids(ids, source):
+def _check_ids(ids: Iterable[Any], source: str) -> list[str]:
     """Validate a list of IDs: non-empty, non-blank, unique."""
     ids = [str(value).strip() for value in ids]
     if not ids:
@@ -78,7 +80,9 @@ def _check_ids(ids, source):
     return ids
 
 
-def build_mapping(ids, seed=DEFAULT_SEED, prefix=DEFAULT_PREFIX):
+def build_mapping(
+    ids: Iterable[Any], seed: int = DEFAULT_SEED, prefix: str = DEFAULT_PREFIX
+) -> list[dict[str, str]]:
     """Build anonymised ID rows for ``ids``.
 
     Returns a list of dicts with ``anonymised_id`` and ``original_id``
@@ -100,7 +104,7 @@ def build_mapping(ids, seed=DEFAULT_SEED, prefix=DEFAULT_PREFIX):
     ]
 
 
-def save_mapping(rows, path):
+def save_mapping(rows: list[dict[str, str]], path: str | Path) -> Path:
     """Write mapping rows to ``path`` as CSV, creating parent folders."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +119,7 @@ def save_mapping(rows, path):
     return path
 
 
-def load_mapping(path):
+def load_mapping(path: str | Path) -> dict[str, str]:
     """Load a mapping file as an {anonymised_id: original_id} dict.
 
     Raises on missing columns, blank IDs, or duplicates in either
@@ -141,7 +145,9 @@ def load_mapping(path):
     return dict(zip(anon_ids, original_ids))
 
 
-def _lookup_all(ids, lookup, kind):
+def _lookup_all(
+    ids: Iterable[Any], lookup: dict[str, str], kind: str
+) -> list[str]:
     """Look up every ID, raising one aggregated error for unknowns."""
     targets = []
     unknown = []
@@ -159,24 +165,28 @@ def _lookup_all(ids, lookup, kind):
     return targets
 
 
-def map_to_anonymised(ids, mapping):
+def map_to_anonymised(ids: Iterable[Any], mapping: dict[str, str]) -> list[str]:
     """Map original IDs to anonymised IDs using an anon-to-original dict."""
     invert = {original: anon for anon, original in mapping.items()}
     return _lookup_all(ids, invert, "original")
 
 
-def demap_to_original(ids, mapping):
+def demap_to_original(ids: Iterable[Any], mapping: dict[str, str]) -> list[str]:
     """Map anonymised IDs back to original IDs."""
     return _lookup_all(ids, mapping, "anonymised")
 
 
-def _read_csv(path):
+def _read_csv(
+    path: str | Path,
+) -> tuple[list[str], list[dict[str, str | None]]]:
     with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         return list(reader.fieldnames or []), list(reader)
 
 
-def _require_columns(path, fieldnames, required):
+def _require_columns(
+    path: str | Path, fieldnames: list[str], required: list[str]
+) -> None:
     missing = [column for column in required if column not in fieldnames]
     if missing:
         raise ValueError(
@@ -185,13 +195,17 @@ def _require_columns(path, fieldnames, required):
         )
 
 
-def _ids_from_rows(rows, id_column, source):
+def _ids_from_rows(
+    rows: list[dict[str, str | None]], id_column: str, source: str
+) -> list[str]:
     return _check_ids(
         [row.get(id_column) or "" for row in rows], f"{source} column {id_column}"
     )
 
 
-def _write_csv(path, fieldnames, rows):
+def _write_csv(
+    path: str | Path, fieldnames: list[str], rows: Iterable[dict[str, Any]]
+) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
@@ -201,7 +215,7 @@ def _write_csv(path, fieldnames, rows):
     return path
 
 
-def _cmd_create(args: CreateArgs):
+def _cmd_create(args: CreateArgs) -> None:
     fieldnames, rows = _read_csv(args.input)
     _require_columns(args.input, fieldnames, [args.id_column])
     if args.limit is not None:
@@ -215,7 +229,7 @@ def _cmd_create(args: CreateArgs):
     )
 
 
-def _cmd_map_or_demap(args: MapOrDemapArgs, to_anonymised: bool):
+def _cmd_map_or_demap(args: MapOrDemapArgs, to_anonymised: bool) -> None:
     mapping = load_mapping(args.mapping)
     if to_anonymised:
         lookup = {original: anon for anon, original in mapping.items()}
@@ -232,6 +246,8 @@ def _cmd_map_or_demap(args: MapOrDemapArgs, to_anonymised: bool):
 
     if args.output is None:
         raise ValueError("--output is required when --input is used.")
+    if args.input is None:
+        raise ValueError("--input is required when --ids is not given.")
     fieldnames, rows = _read_csv(args.input)
     _require_columns(args.input, fieldnames, [args.id_column])
     if args.limit is not None:
@@ -250,7 +266,7 @@ def _cmd_map_or_demap(args: MapOrDemapArgs, to_anonymised: bool):
     print(f"{verb} {len(rows)} rows -> {path}")
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -304,7 +320,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     parsed = parser.parse_args(argv)
     fields = {key: value for key, value in vars(parsed).items() if key != "command"}

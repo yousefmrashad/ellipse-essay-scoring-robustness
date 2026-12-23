@@ -34,6 +34,7 @@ import logging
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import dspy
 
@@ -72,12 +73,12 @@ class EssayScoring(dspy.Signature):
 class EssayScorer(dspy.Module):
     """DSPy program whose optimised instructions become prompt.md."""
 
-    def __init__(self, rubric_text: str):
+    def __init__(self, rubric_text: str) -> None:
         super().__init__()
         instructions = f"{SEED_INSTRUCTION}\n\n## Rubric\n{rubric_text.strip()}"
         self.predict = dspy.Predict(EssayScoring.with_instructions(instructions))
 
-    def forward(self, essay_text: str):
+    def forward(self, essay_text: str) -> dspy.Prediction:
         try:
             return self.predict(essay_text=essay_text)
         except dspy.AdapterParseError as exc:
@@ -92,7 +93,7 @@ class EssayScorer(dspy.Module):
             return dspy.Prediction(scores=None)
 
 
-def metric(example, pred, trace=None):
+def metric(example: dspy.Example, pred: dspy.Prediction) -> float:
     """Negative MAE across the six criteria (MIPROv2 maximises).
 
     A prediction missing any criterion, or with a non-numeric score,
@@ -111,7 +112,7 @@ def metric(example, pred, trace=None):
     return -(sum(errors) / len(errors))
 
 
-def load_train_rows(path):
+def load_train_rows(path: str | Path) -> list[dict[str, str]]:
     """Load training rows, refusing the held-out test file by name."""
     path = Path(path)
     if path.name.lower() == TEST_FILENAME:
@@ -142,15 +143,15 @@ def load_train_rows(path):
     return rows
 
 
-def _overall_stratum(row):
+def _overall_stratum(row: dict[str, Any]) -> str:
     return str(row.get("Overall", ""))
 
 
-def _essay_id_order(row):
+def _essay_id_order(row: dict[str, Any]) -> str:
     return str(row.get("text_id_kaggle", ""))
 
 
-def _evidence_quote(essay_text):
+def _evidence_quote(essay_text: str) -> str:
     """First sentence of the essay, used as the demo quote placeholder."""
     text = essay_text.strip()
     if not text:
@@ -159,7 +160,7 @@ def _evidence_quote(essay_text):
     return first if first.endswith(".") else first + "."
 
 
-def make_examples(rows):
+def make_examples(rows: list[dict[str, str]]) -> list[dspy.Example]:
     """Build DSPy examples in demo shape.
 
     Human criterion scores populate the signature's nested ``scores``
@@ -196,15 +197,15 @@ def make_examples(rows):
     return examples
 
 
-def exported_instruction(program) -> str:
+def exported_instruction(program: EssayScorer) -> str:
     """The optimised signature instructions of an EssayScorer program."""
-    instruction = (program.predict.signature.instructions or "").strip()
+    instruction = (getattr(program.predict.signature, "instructions", None) or "").strip()
     if not instruction:
         raise RuntimeError("Optimised program produced empty instructions.")
     return instruction
 
 
-def build_lm(args: DspyPromptArgs):
+def build_lm(args: DspyPromptArgs) -> dspy.LM:
     """Configure the DSPy LM: settings model/key, pinned provider endpoint.
 
     LiteLLM forwards ``extra_body`` to the OpenRouter request body,
@@ -229,7 +230,7 @@ def build_lm(args: DspyPromptArgs):
     )
 
 
-def run(args: DspyPromptArgs):
+def run(args: DspyPromptArgs) -> int:
     if not app_settings.openrouter_api_key:
         raise ValueError(
             "OPENROUTER_API_KEY is not set. Copy .env.example to .env and "
@@ -302,7 +303,7 @@ def run(args: DspyPromptArgs):
     return 0
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--input",
@@ -342,7 +343,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = DspyPromptArgs(**vars(parser.parse_args(argv)))
     try:

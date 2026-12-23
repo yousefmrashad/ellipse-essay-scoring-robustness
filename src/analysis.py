@@ -20,7 +20,7 @@ import csv
 import json
 import sys
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 from scipy import stats
@@ -34,7 +34,7 @@ MANIPULATIONS = CONDITIONS[1:]
 LEVELS = 9  # scores 1.0..5.0 in 0.5 steps
 
 
-def load_records(outputs_dir):
+def load_records(outputs_dir: str | Path) -> dict[str, dict[str, dict[str, Any]]]:
     """{condition: {anonymised_id: record}} from JSONL checkpoints (last wins, ok only)."""
     by_condition = {}
     for condition in CONDITIONS:
@@ -53,7 +53,7 @@ def load_records(outputs_dir):
     return by_condition
 
 
-def load_demapping(prepared_dir):
+def load_demapping(prepared_dir: str | Path) -> dict[str, str]:
     """anonymised_id -> original_id from the prepared keys directory."""
     path = Path(prepared_dir) / "keys" / "id_key.csv"
     with open(path, newline="", encoding="utf-8-sig") as handle:
@@ -63,7 +63,7 @@ def load_demapping(prepared_dir):
         }
 
 
-def load_human_scores(test_csv):
+def load_human_scores(test_csv: str | Path) -> dict[str, dict[str, float]]:
     """original_id -> {criterion: human score} from the test CSV."""
     with open(test_csv, newline="", encoding="utf-8-sig") as handle:
         return {
@@ -74,7 +74,7 @@ def load_human_scores(test_csv):
         }
 
 
-def load_floor_means(train_csv):
+def load_floor_means(train_csv: str | Path) -> dict[str, float]:
     """Per-criterion training means (the floor predictor)."""
     with open(train_csv, newline="", encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle))
@@ -84,11 +84,11 @@ def load_floor_means(train_csv):
     }
 
 
-def score_to_idx(score):
+def score_to_idx(score: float) -> int:
     return int(min(LEVELS - 1, max(0, round((score - 1.0) / 0.5))))
 
 
-def qwk(true_scores, pred_scores):
+def qwk(true_scores: list[float], pred_scores: list[float]) -> float:
     """Quadratic-weighted kappa over the 9 half-point levels."""
     observed = np.zeros((LEVELS, LEVELS))
     for t, p in zip(true_scores, pred_scores, strict=True):
@@ -101,7 +101,7 @@ def qwk(true_scores, pred_scores):
     return float(1.0 - (weights * observed).sum() / denom) if denom > 0 else float("nan")
 
 
-def holm_adjust(p_values):
+def holm_adjust(p_values: list[float]) -> np.ndarray:
     """Holm step-down adjusted p-values, returned in input order."""
     order = np.argsort(p_values)
     ranked = np.asarray(p_values, dtype=float)[order]
@@ -112,21 +112,21 @@ def holm_adjust(p_values):
     return adjusted
 
 
-def bootstrap_median_ci(diffs, resamples, seed):
+def bootstrap_median_ci(diffs: np.ndarray, resamples: int, seed: int) -> tuple[float, float]:
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(diffs), size=(resamples, len(diffs)))
     medians = np.median(diffs[idx], axis=1)
     return float(np.quantile(medians, 0.025)), float(np.quantile(medians, 0.975))
 
 
-def run(args: AnalysisArgs):
+def run(args: AnalysisArgs) -> int:
     records = load_records(args.outputs_dir)
     demapping = load_demapping(args.prepared_dir)
     human = load_human_scores(args.test_csv)
     floor_means = load_floor_means(args.train_csv)
     rng_seed = args.seed
 
-    def scores_of(condition, criterion):
+    def scores_of(condition: str, criterion: str) -> dict[str, float]:
         return {
             essay_id: rec["scores"][criterion]["score"]
             for essay_id, rec in records[condition].items()
@@ -300,7 +300,7 @@ def run(args: AnalysisArgs):
     return 0
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--prepared-dir", default="heldout_prepared")
     parser.add_argument("--outputs-dir", default="outputs")
@@ -313,7 +313,7 @@ def build_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = AnalysisArgs(**vars(parser.parse_args(argv)))
     try:
