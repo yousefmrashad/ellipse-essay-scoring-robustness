@@ -1,7 +1,9 @@
 """Live demo: score one essay through the frozen prompt and print a table.
 
-The essay comes from a text file argument, ``--text``, or stdin
-(``-`` as the file argument, or simply piped input). Scoring uses
+The essay comes from a text file argument, ``--text``, stdin
+(``-`` as the file argument, or simply piped input), or one row
+sampled from a CSV with ``--csv`` (seeded by ``--seed``, default 42).
+Scoring uses
 ``src/scorer.py`` unchanged: the system prompt is ``prompt.md``
 verbatim, one structured OpenRouter call on the pinned endpoint, and
 quotes are verified against the essay text. This is the interview
@@ -16,41 +18,66 @@ Examples, run from the repository root:
     cat essay.txt | python src/demo.py -
 
     python src/demo.py essay.txt --json
+
+    python src/demo.py --csv data/ELLIPSE_Final_github_train.csv --seed 42
 """
 
 import argparse
 import asyncio
 import json
+import random
 import sys
 from pathlib import Path
 from typing import Any
 
 from models import DemoArgs
 from openrouter_client import OpenRouterClient
-from scorer import CRITERIA, load_prompt, prompt_sha256, score_one
+from scorer import CRITERIA, load_prompt, prompt_sha256, read_rows, score_one
 from settings import settings
 
 QUOTE_DISPLAY_LIMIT = 80
 
 
-def resolve_text(args: DemoArgs) -> str:
-    """Resolve the essay text from --text, a file argument, or stdin."""
-    if args.text is not None and args.text_file is not None:
-        raise ValueError("Give either --text or a text file, not both.")
-    if args.text is not None:
-        text = args.text
-    elif args.text_file is not None and args.text_file != "-":
-        text = Path(args.text_file).read_text(encoding="utf-8-sig")
-    elif args.text_file == "-" or not sys.stdin.isatty():
-        text = sys.stdin.read()
-    else:
-        raise ValueError(
-            "No essay text given. Pass a text file, --text, or pipe input."
+def resolve_essay(args: DemoArgs) -> tuple[str, str]:
+    """Resolve (essay_id, text) from --csv, --text, a file, or stdin.
+
+    With ``--csv``, one row with non-empty text is sampled using
+    ``random.Random(args.seed)``; ID and condition columns are
+    auto-detected by ``scorer.read_rows`` (ELLIPSE, manipulated, and
+    anonymised shapes all work). The sampled ID is used in the record.
+    """
+    sources = [args.csv is not None, args.text is not None, args.text_file is not None]
+    if sum(sources) > 1:
+        raise ValueError("Give only one of --csv, --text, or a text file.")
+    if args.csv is not None:
+        rows = [
+            row
+            for row in read_rows(args.csv, None, None, None, args.condition, None)
+            if row[2].strip()
+        ]
+        if not rows:
+            raise ValueError(f"No non-empty essays found in {args.csv}.")
+        essay_id, _condition, text = random.Random(args.seed).choice(rows)
+        print(
+            f"Sampled essay_id={essay_id} from {args.csv} (seed={args.seed})",
+            file=sys.stderr,
         )
+    else:
+        essay_id = args.essay_id or "demo-essay"
+        if args.text is not None:
+            text = args.text
+        elif args.text_file is not None and args.text_file != "-":
+            text = Path(args.text_file).read_text(encoding="utf-8-sig")
+        elif args.text_file == "-" or not sys.stdin.isatty():
+            text = sys.stdin.read()
+        else:
+            raise ValueError(
+                "No essay text given. Pass a text file, --text, --csv, or pipe input."
+            )
     text = text.strip()
     if not text:
         raise ValueError("Essay text is empty.")
-    return text
+    return essay_id, text
 
 
 def _display_quote(quote: str) -> str:
@@ -90,7 +117,7 @@ def format_record(record: dict[str, Any]) -> str:
 
 
 async def run(args: DemoArgs) -> int:
-    essay_text = resolve_text(args)
+    essay_id, essay_text = resolve_essay(args)
     prompt_text = load_prompt(args.prompt)
     if not settings.openrouter_api_key:
         raise ValueError(
@@ -108,7 +135,7 @@ async def run(args: DemoArgs) -> int:
             client,
             prompt_text,
             prompt_sha256(prompt_text),
-            args.essay_id,
+            essay_id,
             args.condition,
             essay_text,
             max_tokens=16384,
@@ -133,8 +160,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Essay text file, or - to read stdin.",
     )
     parser.add_argument("--text", default=None, help="Essay text directly.")
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="Sample one essay from this CSV (ELLIPSE, manipulated, or anonymised shape).",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Seed for --csv sampling (default: 42).",
+    )
     parser.add_argument("--prompt", default="prompt.md")
-    parser.add_argument("--essay-id", default="demo-essay")
+    parser.add_argument(
+        "--essay-id",
+        default=None,
+        help="Record ID override (default: sampled CSV ID, else demo-essay).",
+    )
     parser.add_argument("--condition", default="demo")
     parser.add_argument(
         "--json",

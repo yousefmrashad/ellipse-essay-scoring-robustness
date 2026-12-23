@@ -118,8 +118,10 @@ class DemoArgs:
 
     text_file: str | None
     text: str | None
+    csv: str | None
+    seed: int
     prompt: str
-    essay_id: str
+    essay_id: str | None
     condition: str
     json: bool
 
