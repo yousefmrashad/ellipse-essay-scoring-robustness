@@ -9,12 +9,10 @@ module as a sibling, like the other ``src`` modules.
 
 import random
 from collections.abc import Callable
-from typing import Any, TypeVar
-
-T = TypeVar("T")
+from typing import Any
 
 
-def stratified_sample(
+def stratified_sample[T](
     rows: list[T],
     size: int,
     seed: int,

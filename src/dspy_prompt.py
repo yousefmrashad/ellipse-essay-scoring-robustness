@@ -4,7 +4,9 @@ This is the prompt-development script. It runs
 MIPROv2 over a stratified subset of the ELLIPSE *train* file only,
 with metric = negative mean absolute error across the six criteria,
 and writes the winning signature instructions verbatim to the prompt
-file (default ``prompt.md`` at the repo root). The direct scorer in
+file (default ``prompt.md`` at the repo root), saving the optimised
+program state (signature plus demos) beside it as
+``<stem>_state.json``. The direct scorer in
 ``src/scorer.py`` then reads that file as its system prompt; no DSPy
 runtime is involved in scoring.
 
@@ -293,12 +295,15 @@ def run(args: DspyPromptArgs) -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     content = instruction + "\n"
     output_path.write_text(content, encoding="utf-8")
+    state_path = output_path.with_name(f"{output_path.stem}_state.json")
+    optimized.save(str(state_path))
     # Hash the stripped instruction, matching scorer.prompt_sha256.
     digest = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
     print(
         f"Wrote {output_path} chars={len(instruction)} sha256={digest[:12]} "
         f"elapsed_minutes={elapsed / 60:.1f} auto={args.auto} "
-        f"temperature={args.temperature}"
+        f"temperature={args.temperature} demos={len(optimized.predict.demos)} "
+        f"state={state_path}"
     )
     return 0
 
@@ -331,10 +336,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-labeled-demos",
         type=int,
-        default=4,
+        default=0,
         help=(
             "Labelled demos sampled from the trainset (human scores in "
-            "output fields; see make_examples)."
+            "output fields; see make_examples). Default 0: bootstrapped "
+            "demos only; set >0 to prime/fill with labelled demos."
         ),
     )
     parser.add_argument(
